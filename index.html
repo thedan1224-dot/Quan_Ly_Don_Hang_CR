@@ -408,7 +408,7 @@ async function ocrFile(file,say){
   say('đã đọc xong.');return{name:file.name,text,images}
  }finally{await wk.terminate()}}
 
-const TABS=[['po','1. PO'],['pl','2. Packing List'],['sm','3. Shipping Mark'],['lot','4. Chi tiết lô xuất'],['gauge','5. Kiểm tra dưỡng'],['mt','6. Kiểm tra từ tính'],['prod','7. Hàng đúc tổng'],['hist','8. Tra cứu lô xuất']];
+const TABS=[['po','PO'],['pl','Packing List'],['sm','Shipping Mark'],['lot','Chi tiết lô xuất'],['gauge','Kiểm tra dưỡng'],['mt','Kiểm tra từ tính'],['prod','Hàng đúc tổng'],['hist','Tra cứu lô xuất']];
 const S={tab:'po',lot:'',port:'Redbank',sel:new Set(),open:new Set(),q:'',lotPort:'',mtState:'all',mtLot:'',rec:'',hq:'',hstate:'all',gState:'all',readFiles:[]};
 const main=()=>$('#main');
 function go(t){S.tab=t;S.sel.clear();S.q='';render()}
