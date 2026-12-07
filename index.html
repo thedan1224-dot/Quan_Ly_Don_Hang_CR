@@ -408,7 +408,7 @@ async function ocrFile(file,say){
   say('đã đọc xong.');return{name:file.name,text,images}
  }finally{await wk.terminate()}}
 
-const TABS=[['po','PO'],['pl','Packing List'],['sm','Shipping Mark'],['lot','Chi tiết lô xuất'],['gauge','Kiểm tra dưỡng'],['mt','Kiểm tra từ tính'],['prod','Hàng đúc tổng'],['hist','Tra cứu lô xuất']];
+const TABS=[['po','PO'],['pl','Packing List'],['sm','Shipping Mark'],['lot','Chi tiết lô xuất'],['gauge','Kiểm tra dưỡng'],['mt','Kiểm tra từ tính'],['prod','Tổng'],['hist','Tra cứu lô xuất']];
 const S={tab:'po',lot:'',port:'Redbank',sel:new Set(),open:new Set(),q:'',lotPort:'',mtState:'all',mtLot:'',rec:'',hq:'',hstate:'all',gState:'all',readFiles:[]};
 const main=()=>$('#main');
 function go(t){S.tab=t;S.sel.clear();S.q='';render()}
@@ -624,24 +624,8 @@ function vMT(){const{rows,lot}=mtRows(),picked=rows.filter(r=>r.report&&r.mt);
  }catch(err){alert(err.message)}}}
 
 /* ---------- 6. Hàng đúc tổng ---------- */
-function vProd(){const q=S.q.toUpperCase(),list=products().filter(p=>!q||(p.code+' '+p.name).toUpperCase().includes(q));
- const F=['name','material','weight','note'];
- main().innerHTML=crCard()+`<h3 style="margin:6px 0">Danh mục sản phẩm (tên, mác, đơn trọng)</h3><div class="card"><div class="row"><button class="pri" id="addp">+ Thêm sản phẩm</button>
- <label class="f">Nhập từ Excel (cột Mã, Tên, Mác, Đơn trọng)<input type="file" id="pfile" accept=".xlsx"></label><button id="pexp">Xuất Excel</button><span class="sp"></span>
- <input placeholder="Tìm mã / tên" value="${esc(S.q)}" onchange="S.q=this.value;render()"></div></div>
- <div class="wrap"><table style="min-width:850px"><tr><th>#</th><th style="min-width:150px">Mã sản phẩm</th><th style="min-width:300px">Tên sản phẩm</th><th style="min-width:130px">Mác</th><th>Đơn trọng (kg)</th><th style="min-width:260px">Ghi chú</th><th></th></tr>
- ${list.map((p,i)=>`<tr><td>${i+1}</td><td><b>${esc(p.code)}</b></td>${F.map(k=>`<td><input data-c="${esc(p.code)}" data-k="${k}" value="${esc(p[k])}" class="${k==='weight'&&!p[k]?'miss':''}" ${k==='weight'&&!p[k]?'placeholder="thiếu"':''}></td>`).join('')}<td style="white-space:nowrap"><button data-ins="${esc(p.code)}" title="Chèn 1 mã ngay bên dưới">↧</button> <button class="bad" data-d="${esc(p.code)}">×</button></td></tr>`).join('')}</table></div>`;
- $('.wrap').onchange=e=>{const el=e.target,p=get('product',el.dataset.c);if(!p)return;p[el.dataset.k]=el.value.trim();put('product',p.code,p)};
- $('.wrap').onclick=e=>{const d=e.target.dataset;if(d.ins){const c=code(prompt('Mã sản phẩm mới, chèn ngay bên dưới '+d.ins)||'');if(!c)return;if(get('product',c))return toast('Mã đã có');insertProductAfter(d.ins,c);S.q='';render();return}if(d.d&&confirm('Xóa mã '+d.d+'?')){del('product',d.d);render()}};
- $('#addp').onclick=()=>{const c=code(prompt('Mã sản phẩm')||'');if(!c)return;if(get('product',c))toast('Mã đã có');else addProduct({code:c});S.q=c;render()};
- $('#pexp').onclick=()=>download('Hang_duc_tong.xlsx',XL.write([{name:'Hang duc tong',cols:[20,46,16,14,30],rows:[{c:['Mã','Tên','Mác','Đơn trọng','Ghi chú'].map(v=>[v,4])},...products().map(p=>({c:[[p.code,5],[p.name,5],[p.material,5],[p.weight?num(p.weight):'',3],[p.note,5]]}))]}]));
- $('#pfile').onchange=async e=>{try{let n=0;
-  for(const s of await XL.read(e.target.files[0])){if(s.hidden)continue;const rows=await s.rows(),norm=v=>String(v??'').toLowerCase().trim();
-   const hi=rows.findIndex(r=>r.some(c=>/^(mã|mã sản phẩm|mã hàng|item number)$/.test(norm(c))));if(hi<0)continue;
-   const H=Array.from(rows[hi],norm),f=re=>H.findIndex(h=>h&&re.test(h)),c={code:f(/^(mã|mã sản phẩm|mã hàng|item number)$/),name:f(/^tên|description/),weight:f(/đơn trọng|weight/),price:f(/đơn giá|price/),material:f(/mác|vật liệu/),note:f(/ghi chú/)};
-   for(const r of rows.slice(hi+1)){const cd=code(r[c.code]);if(!cd)continue;const old=get('product',cd)||{code:cd,name:'',weight:'',price:'',material:'',note:''};
-    for(const k of F)if(c[k]>=0&&r[c[k]]!==undefined&&r[c[k]]!=='')old[k]=String(r[c[k]]);put('product',cd,old);n++}}
-  if(!n)throw new Error('Không tìm thấy cột "Mã" trong file.');render();toast(`Đã nhập ${n} dòng`)}catch(err){alert(err.message)}}}
+
+function vProd(){main().innerHTML=crCard()}
 
 /* ---------- 5. Kiểm tra dưỡng ---------- */
 function gaugeItems(l){const g=get('gauge',l.id);return g?.items||[]}
@@ -716,7 +700,7 @@ function crCard(){
  const mrow=m=>{const it=[m.date,m.melt,m.grade,m.product,m.code,m.heat,m.sample];return{m,it}};
  let base=CR.items.slice().sort((a,b)=>b[0].localeCompare(a[0])||b[4].localeCompare(a[4]));
  base=base.filter(it=>pass(it,cast.notes[K(it)]||'')||(byAfter[K(it)]||[]).some(m=>pass(mrow(m).it,m.note||'')));
- const more=base.length>300;base=base.slice(0,300);
+ const tot=base.length,pages=Math.max(1,Math.ceil(tot/300));if((S.cp||1)>pages)S.cp=pages;const pg=S.cp||1;base=base.slice((pg-1)*300,pg*300);
  const inp=(a,v,ph='')=>`<input ${a} value="${esc(v)}" ${ph?`placeholder="${ph}"`:''}>`;
  const btn=k=>`<td class="c" style="white-space:nowrap"><button data-ci="${esc(k)}" title="Chèn 1 dòng ngay bên dưới">↧</button></td>`;
  const wcell=pc=>`<td>${pc?inp(`data-w="${esc(pc)}" style="width:80px"`,wt(pc)):''}</td>`;
@@ -726,9 +710,9 @@ function crCard(){
  for(const it of base){const k=K(it);
   lines.push(`<tr><td>${esc(it[0])}</td><td>${esc(it[3])}</td><td>${esc(it[4])}</td><td>${esc(it[1])}</td><td>${esc(it[2])}</td><td>${esc(it[5])}</td><td>${esc(it[6])}</td>${wcell(it[3])}<td>${inp(`data-n="${esc(k)}"`,cast.notes[k]||'')}</td><td>${esc(inLot[k]??'')}</td>${btn(k)}</tr>`);
   manual(byAfter[k]||[])}
- return `<div class="card"><div class="row"><b>Hàng đúc tổng</b><span class="mut">${CR.items.length} vật đúc từ phần mềm CR${CR.at?' · cập nhật '+new Date(CR.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):''}</span><span class="sp"></span>
- <input id="cq" placeholder="Tìm mã sản phẩm / mã đúc / mã mẻ / ghi chú" value="${esc(S.cq||'')}" onchange="S.cq=this.value;render()" style="min-width:260px"><select onchange="S.cs=this.value;render()"><option value="all" ${st==='all'?'selected':''}>Tất cả</option><option value="free" ${st==='free'?'selected':''}>Chưa dùng trong lô</option><option value="used" ${st==='used'?'selected':''}>Đã dùng trong lô</option></select><button onclick="pullCR(true)">Cập nhật ngay</button><button onclick="crAddTop()">+ Thêm dòng</button></div>
- <div class="mut" style="margin-top:4px">${base.length}${more?'+':''} dòng${more?' (hiện 300 dòng mới nhất, hãy tìm để thu hẹp)':''} · Dòng nền vàng là dòng bạn tự thêm. Cân nặng nhập theo mã sản phẩm, dùng chung cho mọi vật đúc của mã đó.</div></div>
+ return `<div class="card"><div class="row"><b>Tổng</b><span class="mut">${CR.items.length} vật đúc từ phần mềm CR${CR.at?' · cập nhật '+new Date(CR.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):''}</span><span class="sp"></span>
+ <input id="cq" placeholder="Tìm mã sản phẩm / mã đúc / mã mẻ / ghi chú" value="${esc(S.cq||'')}" onchange="S.cq=this.value;S.cp=1;render()" style="min-width:260px"><select onchange="S.cs=this.value;S.cp=1;render()"><option value="all" ${st==='all'?'selected':''}>Tất cả</option><option value="free" ${st==='free'?'selected':''}>Chưa dùng trong lô</option><option value="used" ${st==='used'?'selected':''}>Đã dùng trong lô</option></select><button onclick="pullCR(true)">Cập nhật ngay</button><button onclick="crAddTop()">+ Thêm dòng</button></div>
+ <div class="row" style="margin-top:6px"><button ${pg<=1?'disabled':''} onclick="S.cp=${pg}-1;render()">‹ Trước</button><span>Trang <b>${pg}</b>/${pages}</span><button ${pg>=pages?'disabled':''} onclick="S.cp=${pg}+1;render()">Sau ›</button><span class="mut">${tot} dòng · 300 dòng/trang</span></div><div class="mut" style="margin-top:4px"> Dòng nền vàng là dòng bạn tự thêm. Cân nặng nhập theo mã sản phẩm, dùng chung cho mọi vật đúc của mã đó.</div></div>
  <div id="castw" style="overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:6px;background:#fff;margin-bottom:14px"><table style="min-width:1450px"><tr><th>Ngày đúc</th><th>Sản phẩm</th><th>Mã đúc</th><th>Mã mẻ đúc</th><th>Mác</th><th>Nhiệt luyện</th><th>Mẫu thử</th><th>Cân nặng (kg)</th><th style="min-width:200px">Ghi chú</th><th>Trong lô</th><th></th></tr>${lines.join('')}</table></div>`}
 function bindCast(){const w=$('#castw');if(!w)return;
  w.onchange=e=>{const el=e.target,d=el.dataset;
