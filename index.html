@@ -415,7 +415,7 @@ function go(t){S.tab=t;S.sel.clear();S.q='';render()}
 function render(){
  const w0=$('.wrap'),top0=w0?w0.scrollTop:0,same=S._last===S.tab;
  $('#nav').innerHTML=TABS.map(([k,n])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
- ({po:vPO,pl:vPL,sm:vSM,lot:vLot,mt:vMT,prod:vProd,gauge:vGauge,hist:vHist})[S.tab]();S._last=S.tab;if(same){const w=$('.wrap');if(w&&top0)w.scrollTop=top0}}
+ ({po:vPO,pl:vPL,sm:vSM,lot:vLot,mt:vMT,prod:vProd,gauge:vGauge,hist:vHist})[S.tab]();S._last=S.tab;if(S.tab==='prod')bindCast();if(same){const w=$('.wrap');if(w&&top0)w.scrollTop=top0}}
 const lots=()=>all('lot').sort((a,b)=>b.created-a.created);
 const curLot=()=>get('lot',S.lot)||lots().find(x=>!isShipped(x))||lots()[0]||null;
 const saveLot=l=>put('lot',l.id,l);
@@ -626,7 +626,7 @@ function vMT(){const{rows,lot}=mtRows(),picked=rows.filter(r=>r.report&&r.mt);
 /* ---------- 6. Hàng đúc tổng ---------- */
 function vProd(){const q=S.q.toUpperCase(),list=products().filter(p=>!q||(p.code+' '+p.name).toUpperCase().includes(q));
  const F=['name','material','weight','note'];
- main().innerHTML=crCard()+`<div class="card"><div class="row"><button class="pri" id="addp">+ Thêm sản phẩm</button>
+ main().innerHTML=crCard()+`<h3 style="margin:6px 0">Danh mục sản phẩm (tên, mác, đơn trọng)</h3><div class="card"><div class="row"><button class="pri" id="addp">+ Thêm sản phẩm</button>
  <label class="f">Nhập từ Excel (cột Mã, Tên, Mác, Đơn trọng)<input type="file" id="pfile" accept=".xlsx"></label><button id="pexp">Xuất Excel</button><span class="sp"></span>
  <input placeholder="Tìm mã / tên" value="${esc(S.q)}" onchange="S.q=this.value;render()"></div></div>
  <div class="wrap"><table style="min-width:850px"><tr><th>#</th><th style="min-width:150px">Mã sản phẩm</th><th style="min-width:300px">Tên sản phẩm</th><th style="min-width:130px">Mác</th><th>Đơn trọng (kg)</th><th style="min-width:260px">Ghi chú</th><th></th></tr>
@@ -704,15 +704,42 @@ function crAssign(){
  const draw=()=>{$('#cp',d).innerHTML='<table><tr><th>Mã sản phẩm</th><th class="n">Cần</th><th class="n">CR còn trống</th><th>Kết quả</th></tr>'+calc($('#co',d).value).map(r=>`<tr><td>${esc(r.c)}</td><td class="n">${r.n}</td><td class="n">${r.free.length}</td><td>${r.free.length>=r.n?'đủ':`<span class="bad">thiếu ${r.n-r.free.length}</span>`}</td></tr>`).join('')+'</table>'};
  $('#co',d).onchange=draw;draw();
  $('#cok',d).onclick=()=>{let n=0;for(const r of calc($('#co',d).value))r.free.slice(0,r.n).forEach((it,i)=>{const p=need[r.c][i];p.md=code(it[4]);p.melt=it[1]||'';if(it[6])p.sample=it[6];n++});saveLot(lot);closeDlg();render();toast('Đã gán mã đúc cho '+n+' dòng')}}
+const getCast=()=>{const c=get('setting','cast')||{};return{rows:c.rows||[],notes:c.notes||{}}};
+const saveCast=c=>put('setting','cast',c);
 function crCard(){
- const q=(S.cq||'').toUpperCase(),st=S.cs||'all',used=usedMD(),inLot={};
+ const q=(S.cq||'').toUpperCase(),st=S.cs||'all',used=usedMD(),inLot={},cast=getCast();
  for(const l of all('lot'))for(const p of l.pieces)if(p.md)inLot[p.code+'|'+code(p.md)]=l.title||'';
- let list=CR.items.filter(it=>(!q||it.join(' ').toUpperCase().includes(q))&&(st==='all'||(st==='free')!==used.has(it[3]+'|'+code(it[4]))));
- list=list.slice().sort((a,b)=>b[0].localeCompare(a[0]));const more=list.length>300;list=list.slice(0,300);
- return `<details class="card" ${S.cOpen?'open':''} ontoggle="S.cOpen=this.open"><summary><b>Dữ liệu từ phần mềm CR</b> · ${CR.items.length} vật đúc${CR.at?' · cập nhật '+new Date(CR.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):''}</summary>
- <div class="row" style="margin:8px 0"><input id="cq" placeholder="Tìm mã sản phẩm / mã đúc / mã mẻ" value="${esc(S.cq||'')}" onchange="S.cq=this.value;S.cOpen=true;render()"><select onchange="S.cs=this.value;S.cOpen=true;render()"><option value="all" ${st==='all'?'selected':''}>Tất cả</option><option value="free" ${st==='free'?'selected':''}>Chưa dùng trong lô</option><option value="used" ${st==='used'?'selected':''}>Đã dùng trong lô</option></select><button onclick="pullCR(true)">Cập nhật ngay</button><span class="mut">${list.length}${more?'+':''} dòng${more?' (hiện 300 dòng mới nhất)':''}</span></div>
- <div style="overflow:auto;max-height:340px;border:1px solid var(--line);border-radius:6px;background:#fff"><table style="min-width:900px"><tr><th>Ngày đúc</th><th>Sản phẩm</th><th>Mã đúc</th><th>Mã mẻ đúc</th><th>Mác</th><th>Nhiệt luyện</th><th>Mẫu thử</th><th>Trong lô</th></tr>
- ${list.map(it=>`<tr><td>${esc(it[0])}</td><td>${esc(it[3])}</td><td>${esc(it[4])}</td><td>${esc(it[1])}</td><td>${esc(it[2])}</td><td>${esc(it[5])}</td><td>${esc(it[6])}</td><td>${esc(inLot[it[3]+'|'+code(it[4])]??'')}</td></tr>`).join('')}</table></div></details>`}
+ const K=it=>it[3]+'|'+code(it[4]);
+ const wt=pc=>get('product',pc)?.weight??'';
+ const pass=(it,note)=>(!q||(it.join(' ')+' '+note).toUpperCase().includes(q))&&(st==='all'||(st==='free')!==used.has(K(it)));
+ const byAfter={};for(const m of cast.rows)(byAfter[m.after||'']=byAfter[m.after||'']||[]).push(m);
+ const mrow=m=>{const it=[m.date,m.melt,m.grade,m.product,m.code,m.heat,m.sample];return{m,it}};
+ let base=CR.items.slice().sort((a,b)=>b[0].localeCompare(a[0])||b[4].localeCompare(a[4]));
+ base=base.filter(it=>pass(it,cast.notes[K(it)]||'')||(byAfter[K(it)]||[]).some(m=>pass(mrow(m).it,m.note||'')));
+ const more=base.length>300;base=base.slice(0,300);
+ const inp=(a,v,ph='')=>`<input ${a} value="${esc(v)}" ${ph?`placeholder="${ph}"`:''}>`;
+ const btn=k=>`<td class="c" style="white-space:nowrap"><button data-ci="${esc(k)}" title="Chèn 1 dòng ngay bên dưới">↧</button></td>`;
+ const wcell=pc=>`<td>${pc?inp(`data-w="${esc(pc)}" style="width:80px"`,wt(pc)):''}</td>`;
+ const lines=[];
+ const manual=(ms)=>ms.forEach(m=>{const k=m.product+'|'+code(m.code);lines.push(`<tr style="background:#fffbe6"><td>${inp(`data-m="${m.id}" data-k="date" style="width:105px"`,m.date)}</td><td>${inp(`data-m="${m.id}" data-k="product"`,m.product)}</td><td>${inp(`data-m="${m.id}" data-k="code"`,m.code)}</td><td>${inp(`data-m="${m.id}" data-k="melt"`,m.melt)}</td><td>${inp(`data-m="${m.id}" data-k="grade" style="width:90px"`,m.grade)}</td><td>${inp(`data-m="${m.id}" data-k="heat"`,m.heat)}</td><td>${inp(`data-m="${m.id}" data-k="sample"`,m.sample)}</td>${wcell(code(m.product))}<td>${inp(`data-m="${m.id}" data-k="note"`,m.note||'')}</td><td>${esc(inLot[k]??'')}</td><td class="c" style="white-space:nowrap"><button data-ci="${m.id}" title="Chèn 1 dòng ngay bên dưới">↧</button><button data-cd="${m.id}" title="Xóa dòng này">×</button></td></tr>`)});
+ manual(byAfter['']||[]);
+ for(const it of base){const k=K(it);
+  lines.push(`<tr><td>${esc(it[0])}</td><td>${esc(it[3])}</td><td>${esc(it[4])}</td><td>${esc(it[1])}</td><td>${esc(it[2])}</td><td>${esc(it[5])}</td><td>${esc(it[6])}</td>${wcell(it[3])}<td>${inp(`data-n="${esc(k)}"`,cast.notes[k]||'')}</td><td>${esc(inLot[k]??'')}</td>${btn(k)}</tr>`);
+  manual(byAfter[k]||[])}
+ return `<div class="card"><div class="row"><b>Hàng đúc tổng</b><span class="mut">${CR.items.length} vật đúc từ phần mềm CR${CR.at?' · cập nhật '+new Date(CR.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):''}</span><span class="sp"></span>
+ <input id="cq" placeholder="Tìm mã sản phẩm / mã đúc / mã mẻ / ghi chú" value="${esc(S.cq||'')}" onchange="S.cq=this.value;render()" style="min-width:260px"><select onchange="S.cs=this.value;render()"><option value="all" ${st==='all'?'selected':''}>Tất cả</option><option value="free" ${st==='free'?'selected':''}>Chưa dùng trong lô</option><option value="used" ${st==='used'?'selected':''}>Đã dùng trong lô</option></select><button onclick="pullCR(true)">Cập nhật ngay</button><button onclick="crAddTop()">+ Thêm dòng</button></div>
+ <div class="mut" style="margin-top:4px">${base.length}${more?'+':''} dòng${more?' (hiện 300 dòng mới nhất, hãy tìm để thu hẹp)':''} · Dòng nền vàng là dòng bạn tự thêm. Cân nặng nhập theo mã sản phẩm, dùng chung cho mọi vật đúc của mã đó.</div></div>
+ <div id="castw" style="overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:6px;background:#fff;margin-bottom:14px"><table style="min-width:1450px"><tr><th>Ngày đúc</th><th>Sản phẩm</th><th>Mã đúc</th><th>Mã mẻ đúc</th><th>Mác</th><th>Nhiệt luyện</th><th>Mẫu thử</th><th>Cân nặng (kg)</th><th style="min-width:200px">Ghi chú</th><th>Trong lô</th><th></th></tr>${lines.join('')}</table></div>`}
+function bindCast(){const w=$('#castw');if(!w)return;
+ w.onchange=e=>{const el=e.target,d=el.dataset;
+  if(d.w!==undefined){const pc=d.w,p=get('product',pc)||{code:pc,name:'',weight:'',price:'',material:'',note:''};p.weight=el.value.trim();put('product',pc,p);return}
+  if(d.n!==undefined){const c=getCast();if(el.value.trim())c.notes[d.n]=el.value.trim();else delete c.notes[d.n];saveCast(c);return}
+  if(d.m){const c=getCast(),m=c.rows.find(x=>x.id===d.m);if(!m)return;m[d.k]=['product','code'].includes(d.k)?code(el.value):el.value.trim();saveCast(c);if(['product','code'].includes(d.k))render()}};
+ w.onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=getCast();
+  if(b.dataset.cd){if(!confirm('Xóa dòng này?'))return;c.rows=c.rows.filter(x=>x.id!==b.dataset.cd);saveCast(c);render();return}
+  if(b.dataset.ci){const k=b.dataset.ci,man=c.rows.find(x=>x.id===k),it=man?null:CR.items.find(x=>x[3]+'|'+code(x[4])===k);
+   c.rows.push({id:uid(),after:k,date:'',product:man?.product||it?.[3]||'',code:'',melt:'',grade:man?.grade||it?.[2]||'',heat:'',sample:'',note:''});saveCast(c);render()}}}
+function crAddTop(){const c=getCast();c.rows.push({id:uid(),after:'',date:today().split('/').reverse().join('-'),product:'',code:'',melt:'',grade:'',heat:'',sample:'',note:''});saveCast(c);render()}
 
 /* ===== Đồng bộ Google Sheet qua Apps Script, sao lưu ===== */
 const CONN='dhnb_conn';
