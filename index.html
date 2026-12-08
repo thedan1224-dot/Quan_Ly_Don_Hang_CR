@@ -425,8 +425,9 @@ async function ocrFile(file,say){
 const TABS=[['po','PO'],['pl','Packing List'],['sm','Shipping Mark'],['lot','Chi tiết lô xuất'],['gauge','Kiểm tra dưỡng'],['mt','Kiểm tra từ tính'],['prod','Tổng'],['hist','Tra cứu lô xuất']];
 const S={tab:'po',lot:'',port:'Redbank',sel:new Set(),open:new Set(),q:'',lotPort:'',mtState:'all',mtLot:'',rec:'',hq:'',hstate:'all',gState:'all',readFiles:[]};
 const main=()=>$('#main');
-function go(t){S.tab=t;S.sel.clear();S.q='';render()}
+function go(t){S.tab=t;S.cscroll=true;S.cp=0;S.sel.clear();S.q='';render()}
 function render(){
+ const _cw=$('#castw');S._cst=_cw?_cw.scrollTop:0;
  const w0=$('.wrap'),top0=w0?w0.scrollTop:0,same=S._last===S.tab;
  $('#nav').innerHTML=TABS.map(([k,n])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')">${n}</button>`).join('');
  ({po:vPO,pl:vPL,sm:vSM,lot:vLot,mt:vMT,prod:vProd,gauge:vGauge,hist:vHist})[S.tab]();S._last=S.tab;if(S.tab==='prod')bindCast();if(same){const w=$('.wrap');if(w&&top0)w.scrollTop=top0}}
@@ -712,14 +713,15 @@ function crCard(){
  const K=it=>it[3]+'|'+code(it[4]);
  const PW=poWeights(),wt=pc=>PW.get(pc)??get('product',pc)?.weight??'';
  const COLS=[['date','Ngày đúc',it=>it[0]],['product','Sản phẩm',it=>it[3]],['code','Mã đúc',it=>it[4]],['melt','Mã mẻ đúc',it=>it[1]],['grade','Mác',it=>it[2]],['heat','Nhiệt luyện',it=>it[5]],['sample','Mẫu thử',it=>it[6]],['weight','Cân nặng (kg)',it=>wt(it[3])],['note','Ghi chú',it=>cast.notes[K(it)]||''],['lot','Trong lô',it=>inLot[K(it)]??'']],CF=S.cf||{};
+ const DL=COLS.map(([k,,f])=>{const s=new Set();for(const it of CR.items){const v=String(f(it)??'').trim();if(v)s.add(v)}return`<datalist id="dl_${k}">${[...s].sort((a,b)=>k==='date'?b.localeCompare(a):a.localeCompare(b,'vi',{numeric:true})).slice(0,500).map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`}).join('');
  const colOk=it=>COLS.every(([k,,f])=>!CF[k]||String(f(it)).toUpperCase().includes(CF[k].toUpperCase()));
  const pass=(it,note)=>(!q||(it.join(' ')+' '+note).toUpperCase().includes(q))&&(st==='all'||(st==='free')!==used.has(K(it)))&&colOk(it);
  const byAfter={};for(const m of cast.rows)(byAfter[m.after||'']=byAfter[m.after||'']||[]).push(m);
  const mrow=m=>{const it=[m.date,m.melt,m.grade,m.product,m.code,m.heat,m.sample];return{m,it}};
- const SO=S.csort||{k:'date',d:-1},sf=(COLS.find(c=>c[0]===SO.k)||COLS[0])[2];
- let base=CR.items.slice().sort((a,b)=>String(sf(a)).localeCompare(String(sf(b)),'vi',{numeric:true})*SO.d||b[0].localeCompare(a[0])||b[4].localeCompare(a[4]));
+ const SO=S.csort||{k:'date',d:1},sf=(COLS.find(c=>c[0]===SO.k)||COLS[0])[2];
+ let base=CR.items.slice().sort((a,b)=>String(sf(a)).localeCompare(String(sf(b)),'vi',{numeric:true})*SO.d||a[0].localeCompare(b[0])||a[4].localeCompare(b[4],'vi',{numeric:true}));
  base=base.filter(it=>pass(it,cast.notes[K(it)]||'')||(byAfter[K(it)]||[]).some(m=>pass(mrow(m).it,m.note||'')));
- const tot=base.length,pages=Math.max(1,Math.ceil(tot/300));if((S.cp||1)>pages)S.cp=pages;const pg=S.cp||1;base=base.slice((pg-1)*300,pg*300);
+ const tot=base.length,pages=Math.max(1,Math.ceil(tot/300));if(!S.cp||S.cp>pages)S.cp=pages;const pg=S.cp;base=base.slice((pg-1)*300,pg*300);
  const inp=(a,v,ph='')=>`<input ${a} value="${esc(v)}" ${ph?`placeholder="${ph}"`:''}>`;
  const btn=k=>`<td class="c" style="white-space:nowrap"><button data-ci="${esc(k)}" title="Chèn 1 dòng ngay bên dưới">↧</button></td>`;
  const wcell=pc=>`<td>${pc?(PW.has(pc)?`<span title="Lấy từ PO">${esc(PW.get(pc))}</span>`:inp(`data-w="${esc(pc)}" style="width:80px"`,wt(pc))):''}</td>`;
@@ -730,23 +732,24 @@ function crCard(){
   lines.push(`<tr><td class="rn">${++rn}</td><td>${esc(it[0])}</td><td>${esc(it[3])}</td><td>${esc(it[4])}</td><td>${esc(it[1])}</td><td>${esc(it[2])}</td><td>${esc(it[5])}</td><td>${esc(it[6])}</td>${wcell(it[3])}<td>${inp(`data-n="${esc(k)}"`,cast.notes[k]||'')}</td><td>${esc(inLot[k]??'')}</td>${btn(k)}</tr>`);
   manual(byAfter[k]||[])}
  return `<div class="card"><div class="row"><b>Tổng</b><span class="mut">${CR.items.length} vật đúc từ phần mềm CR${CR.at?' · cập nhật '+new Date(CR.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):''}</span><span class="sp"></span>
- <input id="cq" placeholder="Tìm mã sản phẩm / mã đúc / mã mẻ / ghi chú" value="${esc(S.cq||'')}" onchange="S.cq=this.value;S.cp=1;render()" style="min-width:260px"><select onchange="S.cs=this.value;S.cp=1;render()"><option value="all" ${st==='all'?'selected':''}>Tất cả</option><option value="free" ${st==='free'?'selected':''}>Chưa dùng trong lô</option><option value="used" ${st==='used'?'selected':''}>Đã dùng trong lô</option></select><button onclick="pullCR(true)">Cập nhật ngay</button><button onclick="crAddTop()">+ Thêm dòng</button></div>
- <div class="row" style="margin-top:6px"><button ${pg<=1?'disabled':''} onclick="S.cp=${pg}-1;render()">‹ Trước</button><span>Trang <b>${pg}</b>/${pages}</span><button ${pg>=pages?'disabled':''} onclick="S.cp=${pg}+1;render()">Sau ›</button><span class="mut">${tot} dòng · 300 dòng/trang</span></div><div class="mut" style="margin-top:4px"> Dòng nền vàng là dòng bạn tự thêm. Bấm tiêu đề cột để sắp xếp, gõ vào ô lọc dưới tiêu đề rồi Enter để lọc. Cân nặng lấy từ đơn trọng trong PO theo mã sản phẩm (mã chưa có trong PO thì nhập tay).</div></div>
- <div id="castw" style="overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:6px;background:#fff;margin-bottom:14px"><table class="xl" style="min-width:1450px"><tr><th class="rn"></th>${COLS.map(([k,n])=>`<th data-sort="${k}" style="cursor:pointer;${k==='note'?'min-width:200px':''}">${n}${SO.k===k?(SO.d>0?' ▲':' ▼'):''}</th>`).join('')}<th></th></tr><tr><th class="rn" style="top:25px"></th>${COLS.map(([k])=>`<th style="top:25px;padding:0"><input data-f="${k}" value="${esc(CF[k]||'')}" placeholder="lọc" style="border:1px solid #ccc;background:#fff;font-weight:400;text-align:left;width:100%"></th>`).join('')}<th style="top:25px"><button onclick="S.cf={};S.cp=1;render()" title="Xóa tất cả bộ lọc cột">✕</button></th></tr>${lines.join('')}</table></div>`}
+ <input id="cq" placeholder="Tìm mã sản phẩm / mã đúc / mã mẻ / ghi chú" value="${esc(S.cq||'')}" onchange="S.cq=this.value;S.cp=0;S.cscroll=true;render()" style="min-width:260px"><select onchange="S.cs=this.value;S.cp=0;S.cscroll=true;render()"><option value="all" ${st==='all'?'selected':''}>Tất cả</option><option value="free" ${st==='free'?'selected':''}>Chưa dùng trong lô</option><option value="used" ${st==='used'?'selected':''}>Đã dùng trong lô</option></select><button onclick="pullCR(true)">Cập nhật ngay</button><button onclick="crAddTop()">+ Thêm dòng</button></div>
+ <div class="row" style="margin-top:6px"><button ${pg<=1?'disabled':''} onclick="S.cp=${pg}-1;S.cscroll=true;render()">‹ Trước</button><span>Trang <b>${pg}</b>/${pages}</span><button ${pg>=pages?'disabled':''} onclick="S.cp=${pg}+1;S.cscroll=true;render()">Sau ›</button><span class="mut">${tot} dòng · 300 dòng/trang</span></div><div class="mut" style="margin-top:4px"> Dòng nền vàng là dòng bạn tự thêm. Bấm tiêu đề cột để sắp xếp, gõ vào ô lọc dưới tiêu đề rồi Enter để lọc. Cân nặng lấy từ đơn trọng trong PO theo mã sản phẩm (mã chưa có trong PO thì nhập tay).</div></div>
+ ${DL}<div id="castw" style="overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:6px;background:#fff;margin-bottom:14px"><table class="xl" style="min-width:1450px"><tr><th class="rn"></th>${COLS.map(([k,n])=>`<th data-sort="${k}" style="cursor:pointer;${k==='note'?'min-width:200px':''}">${n}${SO.k===k?(SO.d>0?' ▲':' ▼'):''}</th>`).join('')}<th></th></tr><tr><th class="rn" style="top:25px"></th>${COLS.map(([k])=>`<th style="top:25px;padding:0"><input data-f="${k}" list="dl_${k}" autocomplete="off" value="${esc(CF[k]||'')}" placeholder="lọc" style="border:1px solid #ccc;background:#fff;font-weight:400;text-align:left;width:100%"></th>`).join('')}<th style="top:25px"><button onclick="S.cf={};S.cp=0;S.cscroll=true;render()" title="Xóa tất cả bộ lọc cột">✕</button></th></tr>${lines.join('')}</table></div>`}
 function bindCast(){const w=$('#castw');if(!w)return;
+ if(S.cscroll){w.scrollTop=w.scrollHeight;S.cscroll=false}else w.scrollTop=S._cst||0;
  w.onkeydown=e=>{const el=e.target;if(el.tagName!=='INPUT'||!['Enter','ArrowDown','ArrowUp'].includes(e.key))return;
   const tr=el.closest('tr'),ci=[...tr.children].indexOf(el.closest('td')),nx=e.key==='ArrowUp'?tr.previousElementSibling:tr.nextElementSibling;
   e.preventDefault();el.blur();const n=nx&&nx.children[ci]?.querySelector('input');if(n){n.focus();n.select()}};
  w.onchange=e=>{const el=e.target,d=el.dataset;
-  if(d.f){S.cf=Object.assign({},S.cf,{[d.f]:el.value.trim()});S.cp=1;render();return}
+  if(d.f){S.cf=Object.assign({},S.cf,{[d.f]:el.value.trim()});S.cp=0;S.cscroll=true;render();return}
   if(d.w!==undefined){const pc=d.w,p=get('product',pc)||{code:pc,name:'',weight:'',price:'',material:'',note:''};p.weight=el.value.trim();put('product',pc,p);return}
   if(d.n!==undefined){const c=getCast();if(el.value.trim())c.notes[d.n]=el.value.trim();else delete c.notes[d.n];saveCast(c);return}
   if(d.m){const c=getCast(),m=c.rows.find(x=>x.id===d.m);if(!m)return;m[d.k]=['product','code'].includes(d.k)?code(el.value):el.value.trim();saveCast(c);if(['product','code'].includes(d.k))render()}};
- w.onclick=e=>{const h=e.target.closest('th[data-sort]');if(h){const k=h.dataset.sort,o=S.csort||{k:'date',d:-1};S.csort={k,d:o.k===k?-o.d:1};S.cp=1;render();return}const b=e.target.closest('button');if(!b)return;const c=getCast();
+ w.onclick=e=>{const h=e.target.closest('th[data-sort]');if(h){const k=h.dataset.sort,o=S.csort||{k:'date',d:1};S.csort={k,d:o.k===k?-o.d:1};S.cp=0;S.cscroll=true;render();return}const b=e.target.closest('button');if(!b)return;const c=getCast();
   if(b.dataset.cd){if(!confirm('Xóa dòng này?'))return;c.rows=c.rows.filter(x=>x.id!==b.dataset.cd);saveCast(c);render();return}
   if(b.dataset.ci){const k=b.dataset.ci,man=c.rows.find(x=>x.id===k),it=man?null:CR.items.find(x=>x[3]+'|'+code(x[4])===k);
    c.rows.push({id:uid(),after:k,date:'',product:man?.product||it?.[3]||'',code:'',melt:'',grade:man?.grade||it?.[2]||'',heat:'',sample:'',note:''});saveCast(c);render()}}}
-function crAddTop(){const c=getCast();c.rows.push({id:uid(),after:'',date:today().split('/').reverse().join('-'),product:'',code:'',melt:'',grade:'',heat:'',sample:'',note:''});saveCast(c);render()}
+function crAddTop(){const c=getCast(),last=CR.items.slice().sort((a,b)=>a[0].localeCompare(b[0])||a[4].localeCompare(b[4],'vi',{numeric:true})).pop();S.cf={};S.cq='';S.cs='all';S.csort={k:'date',d:1};S.cp=0;S.cscroll=true;c.rows.push({id:uid(),after:last?last[3]+'|'+code(last[4]):'',date:today().split('/').reverse().join('-'),product:'',code:'',melt:'',grade:'',heat:'',sample:'',note:''});saveCast(c);render()}
 
 /* ===== Đồng bộ Google Sheet qua Apps Script, sao lưu ===== */
 const CONN='dhnb_conn';
