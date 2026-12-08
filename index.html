@@ -219,22 +219,21 @@ function readLine(s){
  const rest=m[3],dates=rest.match(/\d{1,2}\/\d{1,2}\/\d{4}/g)||[];
  const raw=(rest.replace(/\d{1,2}\/\d{1,2}\/\d{4}/g,' ').replace(/[\d.,]+ ?%/g,' ').match(/[$S]?\d[\d,]*\.\d{2}/g)||[]);
  const sus=raw.map(x=>/^[$S]/.test(x)),nums=raw.map(x=>num(x.replace(/^[$S]/,'')));
- let w=nums[0]||0,p=nums[1]||0,disc=0,a=0,sw=0,k=2;
- if(nums.length>k+1&&nums[k]===0){disc=0;k++}
- a=nums[k]||0;sw=nums[k+1]||0;
- /* số lượng: có thể bị mất dấu chấm (400 thay vì 4.00) */
- const v=num(qtok),cand=new Set([v]);if(!/\./.test(qtok)&&qtok.replace(/,/g,'').length>=3)cand.add(v/100);
- if(sw&&w)cand.add(Math.round(sw/w));if(a&&p)cand.add(Math.round(a/p));
+ let w=nums[0]||0,sw=0;
+ /* đơn giá, thành tiền: bỏ qua. Tổng khối lượng là số cuối cùng của dòng */
+ sw=nums[2]===0?(nums[4]||0):(nums[3]||0);
+ /* số lượng: bỏ 2 số 0 cuối (9.00 → 9; OCR đọc mất dấu chấm: 400 → 4), đối chiếu SL × đơn trọng = tổng khối lượng */
+ const v0=num(qtok),dot=/\./.test(qtok),vs=dot?v0:(qtok.replace(/,/g,'').length>=3&&/00$/.test(qtok)?v0/100:v0);
+ const cand=new Set([vs,v0]);if(sw&&w)cand.add(Math.round(sw/w));
  const near=(x,y,t=0.06)=>Math.abs(x-y)<t,fix=[];
- let q=v,best=-1;for(const c of cand){if(!(c>0))continue;const sc=(sw&&near(c*w,sw,0.6)?2:0)+(a&&near(c*p,a)?2:0)+(c===v?0.5:0)+(Number.isInteger(c)?0.3:0);if(sc>best){best=sc;q=c}}
- if(q!==v)fix.push(`SL OCR đọc ${qtok} → ${q}`);
+ let q=vs,best=-1;for(const c of cand){if(!(c>0))continue;const sc=(sw&&w&&near(c*w,sw,0.6)?2:0)+(c===vs?0.5:0)+(Number.isInteger(c)?0.3:0);if(sc>best){best=sc;q=c}}
+ if(!sw&&!dot&&/^\d{3}$/.test(qtok)&&q===vs&&q>=100){q=Math.round(q/100);fix.push(`SL OCR đọc ${qtok} → ${q} (không có tổng khối lượng để đối chiếu)`)}
+ else if(q!==v0&&!(!dot&&q===vs))fix.push(`SL OCR đọc ${qtok} → ${q}`);
  if(q>0){
-  if(a){const pp=+(a/q).toFixed(2);if(!near(pp,p)&&(sus[1]||ed(p.toFixed(2),pp.toFixed(2))<=1)){fix.push(`đơn giá ${p||'trống'} → ${pp} (theo thành tiền)`);p=pp}}
-  else if(p){a=+(q*p).toFixed(2);fix.push(`thành tiền trống → ${a}`)}
   if(sw){const ww=+(sw/q).toFixed(2);if(!near(ww,w,0.5)&&(sus[0]||ed(w.toFixed(2),ww.toFixed(2))<=1)){fix.push(`đơn trọng ${w||'trống'} → ${ww} (theo tổng khối lượng)`);w=ww}}
-  else if(w){sw=+(q*w).toFixed(2);fix.push(`tổng khối lượng trống → ${sw}`)}}
- return{line:ln,code:code(cd),desc:desc.trim(),qty:q,unit:'ea',weight:w,price:p,discount:disc,amount:a,subWeight:sw,required:dates[0]||'',confirmed:dates[1]||'',ext:'',fix,_more:true}}
-const lineBad=(l,known)=>{const n=(x,y,t)=>Math.abs(x-y)<t;let b=l.fix.length;if(!n(l.qty*l.price-num(l.discount),l.amount,0.06))b+=2;if(l.subWeight&&!n(l.qty*l.weight,l.subWeight,0.6))b+=2;if(!/^[A-Z]/.test(l.code))b+=1;if(known&&known.has(l.code))b-=1;return b};
+  else if(w){sw=+(q*w).toFixed(2)}}
+ return{line:ln,code:code(cd),desc:desc.trim(),qty:q,unit:'ea',weight:w,subWeight:sw,required:dates[0]||'',confirmed:dates[1]||'',ext:'',fix,_more:true}}
+const lineBad=(l,known)=>{const n=(x,y,t)=>Math.abs(x-y)<t;let b=l.fix.length;if(l.subWeight&&!n(l.qty*l.weight,l.subWeight,0.6))b+=2;if(!/^[A-Z]/.test(l.code))b+=1;if(known&&known.has(l.code))b-=1;return b};
 /* ghép kết quả của nhiều lần đọc OCR: mỗi dòng lấy bản khớp số liệu nhất */
 function buildPO(r,known){
  const texts=r.texts&&r.texts.length?r.texts:[r.text],os=texts.map(t=>parsePO(t,r.name));
@@ -257,12 +256,11 @@ function checkPO(o){const w=[],near=(a,b)=>Math.abs(a-b)<0.05;
  if(!o.lines.length)w.push('Chưa đọc được dòng hàng nào.');
  o.lines.forEach(l=>{if(l.fix?.length)w.push(`Dòng ${l.line}: đã tự sửa lỗi đọc chữ – ${l.fix.join('; ')}. Hãy đối chiếu với ảnh.`);if(l.suggest?.length)w.push(`Dòng ${l.line}: mã ${l.code} chưa có trong danh mục, gần giống ${l.suggest.join(' / ')} – hãy kiểm tra lại mã.`)});
  {const ns=o.lines.map(l=>l.line),mx=Math.max(0,...ns),miss=[];for(let n=10;n<=mx;n+=10)if(!ns.includes(n))miss.push(n);if(miss.length)w.push(`Có vẻ SÓT dòng ${miss.join(', ')} (số dòng PO tăng đều 10): hãy bấm "+ Thêm dòng" và nhập tay theo ảnh.`)}
- o.lines.forEach(l=>{if(!near(l.qty*l.price-num(l.discount),l.amount))w.push(`Dòng ${l.line}: SL × đơn giá (${fmt(l.qty*l.price)}) khác thành tiền (${fmt(l.amount)}).`);
+ o.lines.forEach(l=>{
   if(l.subWeight&&!near(l.qty*l.weight,l.subWeight))w.push(`Dòng ${l.line}: SL × đơn trọng khác tổng khối lượng.`)});
- const a=o.lines.reduce((s,l)=>s+num(l.amount),0),k=o.lines.reduce((s,l)=>s+num(l.qty)*num(l.weight),0);
- if(o.totalAmount!=null&&!near(a,o.totalAmount))w.push(`Tổng tiền các dòng ${fmt(a)} khác tổng trên PO ${fmt(o.totalAmount)} (có thể sót dòng).`);
+ const k=o.lines.reduce((s,l)=>s+num(l.qty)*num(l.weight),0);
  if(o.totalWeight!=null&&!near(k,o.totalWeight))w.push(`Tổng khối lượng ${fmt(k)} khác tổng trên PO ${fmt(o.totalWeight)}.`);
- if(o.totalAmount==null)w.push('Không đọc được dòng tổng nên chưa đối chiếu được tổng PO.');
+ if(o.totalWeight==null)w.push('Không đọc được dòng tổng khối lượng nên chưa đối chiếu được tổng PO.');
  return w}
 
 const MT=['OK','Nứt','Rỗ','Bỏ'];
@@ -510,7 +508,7 @@ function vPO(){
  ${list.map(p=>{const q=p.lines.reduce((s,l)=>s+num(l.qty),0),op=S.open.has(p.number);
   return `<tr><td class="c"><button onclick="S.open[S.open.has('${esc(p.number)}')?'delete':'add']('${esc(p.number)}');render()">${op?'−':'+'}</button></td><td><b>${esc(p.number)}</b></td><td>${esc(p.port)}</td><td class="n">${p.lines.length}</td><td class="n">${fmt(q)}</td>
   <td><button onclick="reviewPO(get('po','${esc(p.number)}'),null,'${esc(p.number)}')">Sửa</button> <button class="bad" onclick="if(confirm('Xóa ${esc(p.number)}?')){del('po','${esc(p.number)}');render()}">Xóa</button></td></tr>`+
-  (op?`<tr><td></td><td colspan="5"><table><tr><th>Dòng</th><th>Mã hàng</th><th>Mô tả</th><th class="n">SL</th><th class="n">Đơn trọng</th><th class="n">Đơn giá</th><th class="n">Thành tiền</th><th>Ngày giao</th><th class="n">Còn lại chưa lên lô</th><th>Đã dùng trong lô</th></tr>${p.lines.map(l=>{const s=st[p.number+'|'+l.code]?.ship||0;return `<tr><td>${l.line}</td><td>${esc(l.code)}</td><td>${esc(l.desc)}</td><td class="n">${fmt(l.qty)}</td><td class="n">${fmt(l.weight)}</td><td class="n">${fmt(l.price)}</td><td class="n">${fmt(l.amount)}</td><td>${esc(l.confirmed||l.required)}</td><td class="n">${fmt(num(l.qty)-s)}</td><td>${(use[p.number+'|'+l.code]||[]).map(esc).join('<br>')||'<span class="mut">—</span>'}</td></tr>`}).join('')}</table></td></tr>`:'')}).join('')||'<tr><td colspan="6" class="mut">Chưa có PO. Tải file PO lên để bắt đầu.</td></tr>'}
+  (op?`<tr><td></td><td colspan="5"><table><tr><th>Dòng</th><th>Mã hàng</th><th>Mô tả</th><th class="n">SL</th><th class="n">Đơn trọng</th><th>Ngày giao</th><th class="n">Còn lại chưa lên lô</th><th>Đã dùng trong lô</th></tr>${p.lines.map(l=>{const s=st[p.number+'|'+l.code]?.ship||0;return `<tr><td>${l.line}</td><td>${esc(l.code)}</td><td>${esc(l.desc)}</td><td class="n">${fmt(l.qty)}</td><td class="n">${fmt(l.weight)}</td><td>${esc(l.confirmed||l.required)}</td><td class="n">${fmt(num(l.qty)-s)}</td><td>${(use[p.number+'|'+l.code]||[]).map(esc).join('<br>')||'<span class="mut">—</span>'}</td></tr>`}).join('')}</table></td></tr>`:'')}).join('')||'<tr><td colspan="6" class="mut">Chưa có PO. Tải file PO lên để bắt đầu.</td></tr>'}
  </table></div>`;
  $('#pofile').onchange=async e=>{const files=[...e.target.files],queue=[];
   for(const f of files){try{const r=await ocrFile(f,m=>{const s=$('#ocrst');if(s)s.textContent=`${f.name}: ${m}`});queue.push(r)}catch(err){alert(`Không đọc được ${f.name}: ${err.message}`)}}
@@ -519,7 +517,7 @@ function vPO(){
 function delRead(i){const f=S.readFiles[i];if(!confirm(`Xóa PO ${f.po} đã đọc từ file ${f.name}?`))return;del('po',f.po);S.readFiles.splice(i,1);render()}
 function reviewPO(src,scan,oldKey,done){
  const o=JSON.parse(JSON.stringify(src));
- const F=['line','code','desc','qty','weight','price','amount','confirmed'],H=['Dòng','Mã hàng','Mô tả','SL','Đơn trọng','Đơn giá','Thành tiền','Ngày giao'],W=[50,120,230,60,80,80,90,100];
+ const F=['line','code','desc','qty','weight','confirmed'],H=['Dòng','Mã hàng','Mô tả','SL','Đơn trọng','Ngày giao'],W=[50,120,230,60,80,100];
  const draw=()=>{const warn=checkPO(o);
   const d=dialog(`<h3>${oldKey?'Sửa PO':'Kiểm tra lại trước khi lưu'}${scan?' – '+esc(scan.name):''}</h3>
   <div class="${scan?'split':''}">${scan?`<div class="wrap">${scan.images.map(i=>`<img src="${i}" alt="Trang PO">`).join('')}</div>`:''}<div>
@@ -532,15 +530,15 @@ function reviewPO(src,scan,oldKey,done){
   d.oncancel=e=>e.preventDefault();
   $$('[data-h]',d).forEach(e=>e.onchange=()=>{o[e.dataset.h]=e.value.trim()});
   $$('[data-k]',d).forEach(e=>e.onchange=()=>{const l=o.lines[+e.dataset.i],k=e.dataset.k;
-    l[k]=['qty','weight','price','amount','line'].includes(k)?num(e.value):k==='code'?code(e.value):e.value;
-    if(k==='qty'||k==='price')l.amount=+(num(l.qty)*num(l.price)).toFixed(2);if(k==='qty'||k==='weight')l.subWeight=+(num(l.qty)*num(l.weight)).toFixed(2);draw()});
+    l[k]=['qty','weight','line'].includes(k)?num(e.value):k==='code'?code(e.value):e.value;
+    if(k==='qty'||k==='weight')l.subWeight=+(num(l.qty)*num(l.weight)).toFixed(2);draw()});
   $$('[data-x]',d).forEach(b=>b.onclick=()=>{o.lines.splice(+b.dataset.x,1);draw()});
-  $('#addl',d).onclick=()=>{o.lines.push({line:(o.lines.at(-1)?.line||0)+10,code:'',desc:'',qty:1,weight:0,price:0,amount:0,unit:'ea'});draw()};
+  $('#addl',d).onclick=()=>{o.lines.push({line:(o.lines.at(-1)?.line||0)+10,code:'',desc:'',qty:1,weight:0,unit:'ea'});draw()};
   $('#cancel',d).onclick=()=>{closeDlg();done?done():render()};
   $('#save',d).onclick=()=>{o.number=code(o.number);delete o.numberCheck;if(!o.number)return alert('Cần có số PO.');
     if(o.number!==oldKey&&get('po',o.number)&&!confirm(`${o.number} đã có. Ghi đè?`))return;
     if(oldKey&&oldKey!==o.number)del('po',oldKey);
-    put('po',o.number,o);if(scan)S.readFiles.push({name:scan.name,po:o.number});o.lines.forEach(l=>addProduct({code:l.code,name:l.desc,weight:l.weight,price:l.price}));syncPOWeights();
+    put('po',o.number,o);if(scan)S.readFiles.push({name:scan.name,po:o.number});o.lines.forEach(l=>addProduct({code:l.code,name:l.desc,weight:l.weight}));syncPOWeights();
     closeDlg();toast('Đã lưu '+o.number);done?done():render()}};
  draw()}
 
