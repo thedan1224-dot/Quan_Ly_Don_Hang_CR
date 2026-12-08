@@ -721,7 +721,7 @@ function crCard(){
  const SO=S.csort||{k:'date',d:1},sf=(COLS.find(c=>c[0]===SO.k)||COLS[0])[2];
  let base=CR.items.slice().sort((a,b)=>String(sf(a)).localeCompare(String(sf(b)),'vi',{numeric:true})*SO.d||a[0].localeCompare(b[0])||a[4].localeCompare(b[4],'vi',{numeric:true}));
  base=base.filter(it=>pass(it,cast.notes[K(it)]||'')||(byAfter[K(it)]||[]).some(m=>pass(mrow(m).it,m.note||'')));
- const tot=base.length,pages=Math.max(1,Math.ceil(tot/300));if(!S.cp||S.cp>pages)S.cp=pages;const pg=S.cp;base=base.slice((pg-1)*300,pg*300);
+ const tot=base.length,pages=Math.max(1,Math.ceil(tot/300));const pg=(!S.cp||S.cp>pages)?pages:S.cp;base=base.slice((pg-1)*300,pg*300);
  const inp=(a,v,ph='')=>`<input ${a} value="${esc(v)}" ${ph?`placeholder="${ph}"`:''}>`;
  const btn=k=>`<td class="c" style="white-space:nowrap"><button data-ci="${esc(k)}" title="Chèn 1 dòng ngay bên dưới">↧</button></td>`;
  const wcell=pc=>`<td>${pc?(PW.has(pc)?`<span title="Lấy từ PO">${esc(PW.get(pc))}</span>`:inp(`data-w="${esc(pc)}" style="width:80px"`,wt(pc))):''}</td>`;
@@ -805,7 +805,7 @@ async function pullCR(manual){
   for(const it of CR.items){const pc=code(it[3]);if(!pc||seen.has(pc))continue;seen.add(pc);if(!get('product',pc)){put('product',pc,{code:pc,name:'',weight:'',price:'',material:it[2]||'',note:''});add++}}
   toast('Đã lấy '+CR.items.length+' vật đúc từ phần mềm CR'+(add?` · thêm ${add} mã mới vào Hàng đúc tổng`:''));
   const el=document.activeElement,typing=el&&/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
-  if(!$('#dlg').open&&!typing&&['prod','lot'].includes(S.tab))render();
+  if(!$('#dlg').open&&!typing&&['prod','lot'].includes(S.tab)){if(S.tab==='prod'){S.cp=0;S.cscroll=true}render()}
  }catch(e){if(manual)toast('Lấy dữ liệu CR lỗi: '+e.message)}
  finally{crBusy=false}}
 let crTick=0;
